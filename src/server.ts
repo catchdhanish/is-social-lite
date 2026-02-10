@@ -1,3 +1,6 @@
+// Load environment variables from .env file (must be first)
+import 'dotenv/config';
+
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';

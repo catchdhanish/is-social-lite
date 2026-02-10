@@ -9,6 +9,7 @@
   },
   "scripts": {
     "dev": "tsx --watch src/server.ts",
+    "dev:mock-s3": "tsx scripts/mock-s3.ts",
     "build": "tsc",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
@@ -44,6 +45,7 @@
     "@types/node": "^22.10.5",
     "@typescript-eslint/eslint-plugin": "^8.18.2",
     "@typescript-eslint/parser": "^8.18.2",
+    "dotenv": "^17.2.4",
     "eslint": "^9.17.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2"

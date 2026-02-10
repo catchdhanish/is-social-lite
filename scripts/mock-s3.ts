@@ -19,8 +19,13 @@ const PORT = 9000;
 // In-memory storage for uploaded files
 const storage = new Map<string, { data: Buffer; contentType: string }>();
 
-// Enable CORS for all origins
-app.use(cors());
+// Enable CORS for all origins with explicit configuration
+app.use(cors({
+  origin: '*',
+  methods: ['GET', 'HEAD', 'PUT', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Content-Length'],
+  exposedHeaders: ['Content-Type', 'Content-Length'],
+}));
 
 // Parse raw body for PUT requests
 app.use(express.raw({ type: '*/*', limit: '50mb' }));

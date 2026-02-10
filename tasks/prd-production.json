@@ -1,0 +1,388 @@
+{
+  "name": "Instagram Story Generator - Production Completion",
+  "description": "Complete the Instagram Story Generator by implementing real background image generation using Google Gemini 2.5 Flash via OpenRouter, hardening for production with comprehensive error handling, adding integration tests, and deploying to Launchpad with minimal configuration.",
+  "branchName": "ralph/production-ready",
+  "userStories": [
+    {
+      "id": "US-041",
+      "title": "Implement Gemini 2.5 Flash image generation via OpenRouter",
+      "description": "As a developer, I want to integrate Google Gemini 2.5 Flash image generation via OpenRouter so that users can generate real Instagram Story backgrounds instead of placeholders.",
+      "acceptanceCriteria": [
+        "Update src/services/ai.ts generateBackground() method to call OpenRouter API with model google/gemini-2.5-flash-image",
+        "API request includes prompt for 1080x1920 Instagram Story background",
+        "Request format matches OpenRouter's image generation API specification",
+        "Response includes image URL or base64 data",
+        "Method returns { backgroundUrl: string, prompt: string, generatedPrompt: string }",
+        "Remove placeholder SVG/data URL code",
+        "Retry logic wraps the API call (using existing retryWithExponentialBackoff)",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 1,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-042",
+      "title": "Handle Gemini image response and upload to S3",
+      "description": "As a developer, I want to fetch the generated image from Gemini's response and upload it to S3 so that it's available for the canvas editor.",
+      "acceptanceCriteria": [
+        "After Gemini API success, extract image URL from response",
+        "Fetch image data from the URL (handle both URL and base64 responses)",
+        "Validate image is valid PNG/JPEG format",
+        "Upload image buffer to S3 using s3Service.uploadBackground()",
+        "Return S3 URL to frontend",
+        "Handle case where Gemini returns base64 instead of URL",
+        "Clean up: remove old via.placeholder.com fetch code from src/routes/ai.ts",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 2,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-041"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-043",
+      "title": "Test background generation end-to-end",
+      "description": "As a user, I want to upload an asset and generate a real AI background so that I can create Instagram Stories with custom backgrounds.",
+      "acceptanceCriteria": [
+        "Upload test image via frontend",
+        "AI analysis completes successfully with OpenRouter Claude Vision",
+        "Background generation triggers automatically",
+        "Real AI-generated background appears in canvas editor (not placeholder)",
+        "Generated background is 1080x1920 dimensions (or properly scaled)",
+        "Background complements the uploaded asset visually",
+        "User can regenerate background with custom prompt",
+        "Cost logging shows Gemini API usage and cost",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 3,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-042"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-044",
+      "title": "Implement image caching for generated backgrounds",
+      "description": "As a developer, I want to cache generated backgrounds so that identical prompts don't waste API costs and generation time.",
+      "acceptanceCriteria": [
+        "Create cache key from hash of (assetDescription + prompt)",
+        "Check cache before calling Gemini API",
+        "If cache hit, return cached S3 URL immediately",
+        "If cache miss, generate image and store in cache",
+        "Cache stored in database (stories table already has background_prompt and background_s3_url)",
+        "Cache lookup query: SELECT background_s3_url FROM stories WHERE background_prompt = ?",
+        "Add cache hit/miss logging for monitoring",
+        "Test: same prompt twice should only call API once",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 4,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-042"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-045",
+      "title": "Implement OpenRouter API rate limit handling",
+      "description": "As a developer, I want to gracefully handle OpenRouter API rate limits and failures so that users get helpful error messages and the system retries when appropriate.",
+      "acceptanceCriteria": [
+        "Detect 429 (rate limit) responses from OpenRouter",
+        "Retry with exponential backoff for rate limits (existing retryWithExponentialBackoff utility)",
+        "After max retries exhausted, return user-friendly error: AI service is busy, please try again in a moment",
+        "Log rate limit errors with details (model, endpoint, retry attempt)",
+        "Update src/utils/retry.ts to handle OpenRouter-specific error formats",
+        "Test by simulating rate limit response (manual test acceptable)",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 5,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-046",
+      "title": "Implement S3 upload failure handling and retry",
+      "description": "As a developer, I want to handle S3 upload failures gracefully so that temporary network issues don't break the user experience.",
+      "acceptanceCriteria": [
+        "Wrap S3 upload operations in try-catch blocks",
+        "Retry failed uploads up to 3 times with exponential backoff",
+        "Log upload failures with details (bucket URL, file key, error message)",
+        "Return clear error message to frontend: Failed to save image, please try again",
+        "Frontend shows error with Retry button for background generation",
+        "Test by temporarily breaking BUCKET_URL (manual test acceptable)",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 6,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-047",
+      "title": "Implement database transaction rollback on errors",
+      "description": "As a developer, I want database transactions to rollback cleanly on failures so that we don't leave partial/corrupted data.",
+      "acceptanceCriteria": [
+        "Wrap multi-step database operations in transactions where applicable",
+        "On error during asset creation, rollback and return 500 with clear error",
+        "On error during story creation, rollback and return 500 with clear error",
+        "Log database errors with operation context (table, operation, error)",
+        "Update src/routes/assets.ts and src/routes/stories.ts with transaction handling",
+        "Ensure SQLite WAL mode is enabled for concurrent writes (already configured in src/db.ts)",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 7,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-048",
+      "title": "Add comprehensive error boundaries in frontend",
+      "description": "As a user, I want helpful error messages when things go wrong so that I know what to do next.",
+      "acceptanceCriteria": [
+        "Frontend catches all API errors and displays user-friendly messages",
+        "Error messages include actionable next steps (e.g., Retry, Upload different image)",
+        "Network errors show: Connection issue, please check your internet",
+        "4xx errors show: Invalid request, please try again",
+        "5xx errors show: Server error, please retry in a moment",
+        "Errors automatically clear when user retries successfully",
+        "Console logs include full error details for debugging",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 8,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-049",
+      "title": "Add integration test for upload-to-canvas flow",
+      "description": "As a developer, I want automated integration tests for the critical upload-to-canvas flow so that production deployments are reliable.",
+      "acceptanceCriteria": [
+        "Create tests/integration/upload-flow.test.ts test file",
+        "Test uploads valid PNG image via /api/assets/upload-url and /api/assets endpoints",
+        "Verify asset record created in database with correct user_id",
+        "Test AI analysis via /api/ai/analyze-asset returns description",
+        "Test background generation via /api/ai/generate-background returns S3 URL",
+        "Verify generated background exists in S3 (or mock S3 for tests)",
+        "Test uses mock OpenRouter responses (don't hit real API in tests)",
+        "Add npm test script to package.json to run tests",
+        "Tests pass in CI/local environment",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 9,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-050",
+      "title": "Add integration test for error scenarios",
+      "description": "As a developer, I want automated tests for error handling so that failures are caught before production.",
+      "acceptanceCriteria": [
+        "Test OpenRouter API failure (mock 500 response) returns appropriate error",
+        "Test S3 upload failure (mock network error) triggers retry logic",
+        "Test invalid file type upload returns 400 with clear error",
+        "Test missing environment variables fail gracefully on startup",
+        "Test database foreign key constraint errors return 500 with message",
+        "All error tests verify correct HTTP status codes and error messages",
+        "Tests run in isolation (no shared state between tests)",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 10,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-049"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-051",
+      "title": "Prepare environment configuration for Launchpad",
+      "description": "As a developer, I want to configure environment variables for Launchpad deployment so that the app runs in production.",
+      "acceptanceCriteria": [
+        "Verify .env.example documents all required variables (OPENROUTER_API_KEY, BUCKET_URL, PORT, NODE_ENV)",
+        "Update README.md with Launchpad deployment instructions",
+        "Document that BUCKET_URL is automatically provided by Launchpad (shared S3 bucket)",
+        "Document that OPENROUTER_API_KEY must be set manually",
+        "Add optional PUBLIC_URL to .env.example for production URL",
+        "Verify src/config/env.ts validates all required variables at startup",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 11,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-052",
+      "title": "Add database initialization for production",
+      "description": "As a developer, I want database initialization to run automatically on first deployment so that the production database is ready.",
+      "acceptanceCriteria": [
+        "Update scripts/init-db.ts to be idempotent (safe to run multiple times)",
+        "Add check: if tables already exist, skip creation",
+        "Ensure default user (id=1, email=dev@localhost) is created if not exists",
+        "Add npm run db:init to package.json scripts (already exists)",
+        "Update Launchpad deployment config to run npm run db:init on startup",
+        "Test initialization script locally and verify idempotency",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 12,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-053",
+      "title": "Update health check endpoint for production monitoring",
+      "description": "As a developer, I want comprehensive health checks so that Launchpad can monitor application health.",
+      "acceptanceCriteria": [
+        "Health check at /health returns status of database, S3, and OpenRouter API readiness",
+        "Response includes: { status: ok | degraded | down, checks: {...}, timestamp: ... }",
+        "Database check: query SELECT 1 to verify connection",
+        "S3 check: HTTP HEAD request to BUCKET_URL to verify accessibility",
+        "OpenRouter check: return not checked (don't hit API on every health check)",
+        "Health check returns 200 for ok, 503 for degraded or down",
+        "Test health check locally with mock-s3 and database",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 13,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-054",
+      "title": "Create Dockerfile and deployment configuration",
+      "description": "As a developer, I want a production-ready Dockerfile so that the app can be deployed to Launchpad.",
+      "acceptanceCriteria": [
+        "Create Dockerfile with multi-stage build (build stage + runtime stage)",
+        "Build stage: install dependencies, run npm run build",
+        "Runtime stage: copy dist/, node_modules/, public/, data/ directories",
+        "Expose PORT from environment variable (default 3000)",
+        "Set CMD to run database init then start server: npm run db:init && npm start",
+        "Add .dockerignore to exclude node_modules, .git, .env, data/*.db",
+        "Test Docker build locally: docker build -t ig-story-gen .",
+        "Test Docker run locally with environment variables",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 14,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-055",
+      "title": "Deploy to Launchpad with shared S3 bucket",
+      "description": "As a user, I want the application deployed to Launchpad so that LottieFiles teams can access it.",
+      "acceptanceCriteria": [
+        "Use Launchpad skill or manual deployment to deploy the application",
+        "Set OPENROUTER_API_KEY environment variable in Launchpad",
+        "Enable shared S3 bucket - BUCKET_URL is automatically provided",
+        "Verify deployment URL is accessible (e.g., https://ig-story-gen.launchpad.lottiefiles.com)",
+        "Test health check endpoint returns ok",
+        "Test upload flow end-to-end in production",
+        "Test background generation with real Gemini API",
+        "Verify generated images are accessible via S3 URLs",
+        "Set auto-cleanup to 7 days (or custom retention policy)",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 15,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-051",
+        "US-052",
+        "US-053",
+        "US-054"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-056",
+      "title": "Update local development documentation",
+      "description": "As a developer, I want clear documentation for local development so that new contributors can get started quickly.",
+      "acceptanceCriteria": [
+        "Update README.md with local development setup instructions",
+        "Document how to start mock-s3 server: npm run dev:mock-s3",
+        "Document how to start dev server: npm run dev",
+        "Document how to get OpenRouter API key (link to openrouter.ai/keys)",
+        "Add troubleshooting section for common issues (CORS, CSP, database errors)",
+        "Document that local development uses mock S3 (in-memory storage)",
+        "Add example .env file with all required variables",
+        "Document quality gate commands: npm run typecheck && npm run lint",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 16,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-057",
+      "title": "Verify mock-s3 server works with updated code",
+      "description": "As a developer, I want to ensure the mock-s3 server still works after implementing real image generation.",
+      "acceptanceCriteria": [
+        "Start mock-s3 server: npm run dev:mock-s3 on port 9000",
+        "Start dev server: npm run dev on port 3000",
+        "Upload test image via frontend",
+        "Verify image uploads to mock S3 (check logs show upload)",
+        "Verify AI analysis works with OpenRouter API",
+        "Verify background generation works with Gemini API",
+        "Verify generated background uploads to mock S3",
+        "Check mock S3 logs show both asset and background uploads",
+        "Verify canvas editor displays generated background",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 17,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-043",
+        "US-056"
+      ],
+      "completionNotes": "Completed by agent"
+    }
+  ],
+  "metadata": {
+    "updatedAt": "2026-02-10T06:28:33.434Z"
+  }
+}

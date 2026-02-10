@@ -18,6 +18,12 @@
       <p>Upload your assets and create beautiful Instagram stories</p>
     </header>
 
+    <!-- Navigation Tabs -->
+    <nav class="nav-tabs">
+      <button id="uploadTab" class="nav-tab active">Upload</button>
+      <button id="historyTab" class="nav-tab">History</button>
+    </nav>
+
     <!-- Upload Section -->
     <section id="uploadSection" class="upload-section">
       <div id="dropZone" class="drop-zone">
@@ -26,9 +32,29 @@
         </svg>
         <h2>Drag and drop your files here</h2>
         <p>or click to browse</p>
-        <p class="file-types">Supported formats: PNG, JPG, JPEG, SVG (max 10MB)</p>
-        <input type="file" id="fileInput" accept=".png,.jpg,.jpeg,.svg" hidden>
+        <p class="file-types">Supported formats: PNG, JPG, JPEG, SVG (max 10MB each)</p>
+        <input type="file" id="fileInput" accept=".png,.jpg,.jpeg,.svg" multiple hidden>
       </div>
+
+      <!-- File Preview Section -->
+      <div id="filePreviewSection" class="file-preview-section" style="display: none;">
+        <div class="preview-header">
+          <h3>Selected Files</h3>
+          <div class="file-stats">
+            <span id="fileCount">0 files</span>
+            <span class="separator">•</span>
+            <span id="totalSize">0 MB</span>
+          </div>
+        </div>
+        <div id="filePreviewGrid" class="file-preview-grid"></div>
+        <div id="previewErrors" class="preview-errors" style="display: none;"></div>
+        <div class="preview-actions">
+          <button id="uploadMoreBtn" class="btn-secondary">Upload More</button>
+          <button id="uploadAllBtn" class="btn-primary">Upload All</button>
+          <button id="cancelUploadBtn" class="btn-secondary">Cancel</button>
+        </div>
+      </div>
+
       <div id="errorMessage" class="error-message" style="display: none;"></div>
       <div id="loadingMessage" class="loading-message" style="display: none;">
         <div class="spinner"></div>
@@ -38,136 +64,258 @@
 
     <!-- Editor Section (hidden by default) -->
     <section id="editorSection" class="editor-section" style="display: none;">
-      <div class="success-message">
-        <svg class="check-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
-        </svg>
-        <h2>Asset uploaded successfully!</h2>
-        <p>Asset ID: <span id="assetId"></span></p>
+      <!-- Editor Header Bar -->
+      <div class="editor-header">
+        <div class="header-left">
+          <div class="header-title-section">
+            <div class="title-row">
+              <h2 id="collectionName">Instagram Story Generator</h2>
+              <button id="renameCollectionBtn" class="btn-icon" title="Rename collection" style="display: none;">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path>
+                </svg>
+              </button>
+              <button id="downloadAllBtn" class="btn-icon" title="Download all stories as ZIP" disabled>
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="7 10 12 15 17 10"></polyline>
+                  <line x1="12" y1="15" x2="12" y2="3"></line>
+                </svg>
+              </button>
+            </div>
+            <div id="customDateLabelDisplay" class="custom-date-label-display" style="display: none;"></div>
+            <div class="custom-date-label-section" style="display: none;">
+              <input type="text" id="customDateLabelInput" class="custom-date-label-input" placeholder="Add custom date label (optional)" maxlength="100">
+            </div>
+          </div>
+        </div>
+        <button id="uploadAnother" class="btn-secondary">New Upload</button>
       </div>
 
-      <!-- AI Analysis Loading State -->
-      <div id="aiLoadingMessage" class="ai-loading-message" style="display: none;">
-        <div class="spinner"></div>
-        <p>AI analyzing asset...</p>
-      </div>
+      <!-- Split View Container -->
+      <div class="split-view-container">
+        <!-- Left Panel: Asset Thumbnails -->
+        <div class="thumbnails-panel">
+          <!-- Default Text Settings Section -->
+          <div class="default-text-settings">
+            <h3>Default Text Settings</h3>
+            <p class="help-text">Set default text that can be applied to all stories in this collection</p>
 
-      <!-- AI Analysis Error State -->
-      <div id="aiErrorMessage" class="error-message" style="display: none;"></div>
+            <div class="input-field">
+              <label for="defaultTitleInput">Default Title</label>
+              <input type="text" id="defaultTitleInput" placeholder="Enter default title...">
+            </div>
 
-      <!-- Description Section -->
-      <div id="descriptionSection" class="description-section" style="display: none;">
-        <label for="assetDescription">Asset Description</label>
-        <textarea id="assetDescription" rows="4" placeholder="Enter a description for your asset..."></textarea>
-        <p class="help-text">You can edit the AI-generated description or write your own.</p>
-      </div>
+            <div class="input-field">
+              <label for="defaultDescriptionInput">Default Description</label>
+              <textarea id="defaultDescriptionInput" rows="2" placeholder="Enter default description..."></textarea>
+            </div>
 
-      <!-- Background Generation Loading State -->
-      <div id="bgLoadingMessage" class="bg-loading-message" style="display: none;">
-        <div class="spinner"></div>
-        <p>Generating background...</p>
-        <p class="help-text">This typically takes 5-15 seconds</p>
-      </div>
+            <div class="input-field">
+              <label for="defaultCtaInput">Default CTA</label>
+              <input type="text" id="defaultCtaInput" placeholder="Enter default CTA...">
+            </div>
 
-      <!-- Background Generation Error State -->
-      <div id="bgErrorMessage" class="error-message" style="display: none;"></div>
+            <button id="applyDefaultsBtn" class="btn-primary">Apply to All</button>
+          </div>
 
-      <!-- Background Success State -->
-      <div id="bgSuccessSection" class="bg-success-section" style="display: none;">
-        <div class="success-indicator">
-          <svg class="check-icon-small" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
-          </svg>
-          <p>Background generated successfully!</p>
+          <!-- Assets List -->
+          <div class="thumbnails-header">
+            <h3>Assets</h3>
+            <span id="assetCount" class="asset-count">0 images</span>
+          </div>
+          <div id="thumbnailGrid" class="thumbnail-grid"></div>
+        </div>
+
+        <!-- Right Panel: Story Editor -->
+        <div class="editor-panel">
+          <div class="editor-content">
+            <div id="editorPlaceholder" class="editor-placeholder">
+              <svg class="placeholder-icon" xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                <polyline points="21 15 16 10 5 21"></polyline>
+              </svg>
+              <p>Select an asset to start editing</p>
+            </div>
+
+            <!-- AI Analysis Loading State -->
+            <div id="aiLoadingMessage" class="ai-loading-message" style="display: none;">
+              <div class="spinner"></div>
+              <p>AI analyzing asset...</p>
+            </div>
+
+            <!-- AI Analysis Error State -->
+            <div id="aiErrorMessage" class="error-message" style="display: none;"></div>
+
+            <!-- Description Section -->
+            <div id="descriptionSection" class="description-section" style="display: none;">
+              <label for="assetDescription">Asset Description</label>
+              <textarea id="assetDescription" rows="4" placeholder="Enter a description for your asset..."></textarea>
+              <p class="help-text">You can edit the AI-generated description or write your own.</p>
+            </div>
+
+            <!-- Background Generation Loading State -->
+            <div id="bgLoadingMessage" class="bg-loading-message" style="display: none;">
+              <div class="spinner"></div>
+              <p>Generating background...</p>
+              <p class="help-text">This typically takes 5-15 seconds</p>
+            </div>
+
+            <!-- Background Generation Error State -->
+            <div id="bgErrorMessage" class="error-message" style="display: none;"></div>
+
+            <!-- Background Success State -->
+            <div id="bgSuccessSection" class="bg-success-section" style="display: none;">
+              <div class="success-indicator">
+                <svg class="check-icon-small" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                </svg>
+                <p>Background generated successfully!</p>
+              </div>
+
+              <!-- Canvas Loading Progress Bar -->
+              <div id="canvasLoadingProgress" class="canvas-loading-progress" style="display: none;">
+                <p class="progress-text">Loading canvas... <span id="progressPercentage">0%</span></p>
+                <div class="progress-bar-container">
+                  <div id="progressBar" class="progress-bar"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Canvas Editor Section -->
+            <div id="canvasSection" class="canvas-section" style="display: none;">
+              <div class="canvas-controls">
+                <label class="checkbox-label">
+                  <input type="checkbox" id="showSafeZones" checked>
+                  <span>Show safe zones</span>
+                </label>
+              </div>
+              <div class="editor-layout">
+                <!-- Canvas Panel -->
+                <div class="canvas-container">
+                  <div class="canvas-wrapper">
+                    <canvas id="storyCanvas"></canvas>
+                    <div id="safeZoneGuides" class="safe-zone-guides">
+                      <div class="safe-zone-top"></div>
+                      <div class="safe-zone-bottom"></div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Editor Sidebar -->
+                <div class="editor-sidebar">
+                  <!-- AI Description Group -->
+                  <div class="control-group">
+                    <h3>AI Description</h3>
+                    <label for="aiDescriptionView">Asset Description</label>
+                    <textarea id="aiDescriptionView" rows="3" placeholder="AI-generated description will appear here..." maxlength="500"></textarea>
+                    <div class="char-count">
+                      <span id="aiDescriptionCharCount">0</span> / 500
+                    </div>
+                    <label for="customPromptInput" style="margin-top: var(--space-md);">Custom Prompt (Optional)</label>
+                    <textarea id="customPromptInput" rows="2" placeholder="Enter custom prompt to modify background style..." maxlength="200"></textarea>
+                    <p class="help-text">Add custom instructions to change the background style or leave empty to use default prompt.</p>
+                    <button id="regenerateBackgroundBtn" class="btn-secondary" style="margin-top: var(--space-sm);" disabled>Regenerate Background</button>
+                  </div>
+
+                  <!-- Background Prompt Group -->
+                  <div class="control-group">
+                    <h3>Background Prompt</h3>
+                    <label for="backgroundPromptView">Generated Prompt</label>
+                    <textarea id="backgroundPromptView" rows="2" placeholder="Background generation prompt..." readonly></textarea>
+                  </div>
+
+                  <!-- Text Overlays Group -->
+                  <div class="control-group">
+                    <h3>Text Overlays</h3>
+                    <div class="input-field">
+                      <label for="titleInput">Title</label>
+                      <input type="text" id="titleInput" placeholder="Enter your story title...">
+                    </div>
+                    <div class="input-field">
+                      <label for="descriptionInput">Description</label>
+                      <textarea id="descriptionInput" rows="3" placeholder="Enter your story description..."></textarea>
+                    </div>
+                    <div class="input-field">
+                      <label for="ctaInput">Call to Action</label>
+                      <input type="text" id="ctaInput" placeholder="Enter your CTA (e.g., Swipe Up)...">
+                    </div>
+                  </div>
+
+                  <!-- Brand Assets Group -->
+                  <div class="control-group">
+                    <h3>Brand Assets</h3>
+                    <div class="input-field">
+                      <label for="fontSelector">Font</label>
+                      <select id="fontSelector" class="select-input">
+                        <option value="">Loading fonts...</option>
+                      </select>
+                    </div>
+                    <div class="input-field">
+                      <label for="colorPicker">Text Color</label>
+                      <div id="colorPicker" class="color-grid"></div>
+                    </div>
+                    <div class="input-field">
+                      <label for="logoSelector">Logo</label>
+                      <select id="logoSelector" class="select-input">
+                        <option value="">None</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <!-- Actions Group -->
+                  <div class="control-group">
+                    <h3>Actions</h3>
+                    <button id="exportStoryBtn" class="btn-primary" disabled>Export Story</button>
+                    <button id="exportBtn" class="btn-secondary" style="margin-top: var(--space-sm);" disabled>Download IG Story</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
+    </section>
 
-      <!-- Canvas Editor Section -->
-      <div id="canvasSection" class="canvas-section" style="display: none;">
-        <div class="canvas-controls">
-          <label class="checkbox-label">
-            <input type="checkbox" id="showSafeZones" checked>
-            <span>Show safe zones</span>
+    <!-- History Section (hidden by default) -->
+    <section id="historySection" class="history-section" style="display: none;">
+      <div class="history-header">
+        <h2>Collections History</h2>
+        <div class="history-controls">
+          <div class="search-box">
+            <input type="text" id="historySearch" placeholder="Search collections..." class="search-input">
+          </div>
+          <label class="show-archived-toggle">
+            <input type="checkbox" id="showArchivedCheckbox">
+            <span>Show Archived</span>
           </label>
         </div>
-        <div class="editor-layout">
-          <!-- Canvas Container -->
-          <div class="canvas-container">
-            <canvas id="storyCanvas"></canvas>
-            <div id="safeZoneGuides" class="safe-zone-guides">
-              <div class="safe-zone-top"></div>
-              <div class="safe-zone-bottom"></div>
-            </div>
-          </div>
-
-          <!-- Editor Sidebar -->
-          <div class="editor-sidebar">
-            <!-- AI Description Group -->
-            <div class="control-group">
-              <h3>AI Description</h3>
-              <label for="aiDescriptionView">Asset Description</label>
-              <textarea id="aiDescriptionView" rows="3" placeholder="AI-generated description will appear here..." maxlength="500"></textarea>
-              <div class="char-count">
-                <span id="aiDescriptionCharCount">0</span> / 500
-              </div>
-              <button id="regenerateBackgroundBtn" class="btn-secondary" style="margin-top: var(--space-sm);" disabled>Regenerate Background</button>
-            </div>
-
-            <!-- Background Prompt Group -->
-            <div class="control-group">
-              <h3>Background Prompt</h3>
-              <label for="backgroundPromptView">Generated Prompt</label>
-              <textarea id="backgroundPromptView" rows="2" placeholder="Background generation prompt..." readonly></textarea>
-            </div>
-
-            <!-- Text Overlays Group -->
-            <div class="control-group">
-              <h3>Text Overlays</h3>
-              <div class="input-field">
-                <label for="titleInput">Title</label>
-                <input type="text" id="titleInput" placeholder="Enter your story title...">
-              </div>
-              <div class="input-field">
-                <label for="descriptionInput">Description</label>
-                <textarea id="descriptionInput" rows="3" placeholder="Enter your story description..."></textarea>
-              </div>
-              <div class="input-field">
-                <label for="ctaInput">Call to Action</label>
-                <input type="text" id="ctaInput" placeholder="Enter your CTA (e.g., Swipe Up)...">
-              </div>
-            </div>
-
-            <!-- Brand Assets Group -->
-            <div class="control-group">
-              <h3>Brand Assets</h3>
-              <div class="input-field">
-                <label for="fontSelector">Font</label>
-                <select id="fontSelector" class="select-input">
-                  <option value="">Loading fonts...</option>
-                </select>
-              </div>
-              <div class="input-field">
-                <label for="colorPicker">Text Color</label>
-                <div id="colorPicker" class="color-grid"></div>
-              </div>
-              <div class="input-field">
-                <label for="logoSelector">Logo</label>
-                <select id="logoSelector" class="select-input">
-                  <option value="">None</option>
-                </select>
-              </div>
-            </div>
-
-            <!-- Actions Group -->
-            <div class="control-group">
-              <h3>Actions</h3>
-              <button id="exportBtn" class="btn-primary" disabled>Download IG Story</button>
-            </div>
-          </div>
-        </div>
       </div>
 
-      <button id="uploadAnother" class="btn-secondary">Upload Another Asset</button>
+      <div id="historyLoadingMessage" class="loading-message" style="display: none;">
+        <div class="spinner"></div>
+        <p>Loading collections...</p>
+      </div>
+
+      <div id="historyErrorMessage" class="error-message" style="display: none;"></div>
+
+      <div id="collectionsGrid" class="collections-grid"></div>
+
+      <div id="loadMoreContainer" class="load-more-container" style="display: none;">
+        <button id="loadMoreBtn" class="btn-secondary">Load More</button>
+      </div>
+
+      <div id="emptyState" class="empty-state" style="display: none;">
+        <svg class="empty-icon" xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="7" height="7"></rect>
+          <rect x="14" y="3" width="7" height="7"></rect>
+          <rect x="14" y="14" width="7" height="7"></rect>
+          <rect x="3" y="14" width="7" height="7"></rect>
+        </svg>
+        <h3>No collections found</h3>
+        <p>Start by uploading some images to create your first collection.</p>
+      </div>
     </section>
   </div>
 

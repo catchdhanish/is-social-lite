@@ -1,9 +1,75 @@
 import { Router, type Request, type Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
+import { createHash } from 'crypto';
 import { aiService } from '../services/ai.js';
 import { s3Service } from '../services/s3.js';
 
 const router = Router();
+
+/**
+ * Generate cache key from asset description and prompt
+ * Uses SHA-256 hash for consistent, collision-resistant keys
+ * @param assetDescription - Description of the asset
+ * @param prompt - User prompt for background generation
+ * @returns SHA-256 hash as cache key
+ */
+function generateCacheKey(assetDescription: string, prompt: string): string {
+  const content = `${assetDescription}|${prompt}`;
+  return createHash('sha256').update(content).digest('hex');
+}
+
+/**
+ * Helper function to convert image URL or base64 data URL to Buffer
+ * Handles both HTTP URLs and data URLs (data:image/png;base64,...)
+ * @param imageUrl - Either an HTTP URL or a base64 data URL
+ * @returns Buffer containing the image data
+ */
+async function imageUrlToBuffer(imageUrl: string): Promise<Buffer> {
+  // Check if it's a data URL (base64)
+  if (imageUrl.startsWith('data:')) {
+    // Parse data URL format: data:image/png;base64,iVBORw0KGgoAAAA...
+    const matches = imageUrl.match(/^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/);
+
+    if (!matches || matches.length !== 3 || !matches[1] || !matches[2]) {
+      throw new Error('Invalid data URL format. Expected: data:image/{type};base64,{data}');
+    }
+
+    const imageType = matches[1];
+    const base64Data = matches[2];
+
+    // Validate image type
+    const validTypes = ['png', 'jpeg', 'jpg', 'webp'];
+    if (!validTypes.includes(imageType)) {
+      throw new Error(`Invalid image type: ${imageType}. Supported types: ${validTypes.join(', ')}`);
+    }
+
+    // Decode base64 to buffer
+    try {
+      return Buffer.from(base64Data, 'base64');
+    } catch {
+      throw new Error('Failed to decode base64 image data');
+    }
+  }
+
+  // Handle HTTP/HTTPS URLs
+  if (imageUrl.startsWith('http://') || imageUrl.startsWith('https://')) {
+    const response = await fetch(imageUrl);
+
+    if (!response.ok) {
+      throw new Error(`Failed to fetch image: HTTP ${response.status}`);
+    }
+
+    const contentType = response.headers.get('content-type');
+    if (!contentType || !contentType.startsWith('image/')) {
+      throw new Error(`Invalid content type: ${contentType}`);
+    }
+
+    const arrayBuffer = await response.arrayBuffer();
+    return Buffer.from(arrayBuffer);
+  }
+
+  throw new Error('Invalid image URL. Must be either a data URL or HTTP/HTTPS URL');
+}
 
 // Rate limiter: 5 requests per minute per IP
 const analyzeAssetLimiter = rateLimit({
@@ -194,6 +260,28 @@ router.post('/generate-background', generateBackgroundLimiter, async (req: Reque
       return;
     }
 
+    // Generate cache key from assetDescription and prompt
+    const cacheKey = generateCacheKey(assetDescription, prompt || '');
+
+    // Check cache first
+    const { getStatements } = await import('../db.js');
+    const statements = getStatements();
+
+    const cachedResult = statements.getCachedBackground.get(cacheKey) as { background_s3_url: string } | undefined;
+
+    if (cachedResult && cachedResult.background_s3_url) {
+      console.log('Cache hit: returning cached background');
+      res.status(200).json({
+        backgroundS3Url: cachedResult.background_s3_url,
+        backgroundS3Key: cachedResult.background_s3_url.split('/').pop() || '',
+        generatedPrompt: cacheKey,
+        cached: true,
+      });
+      return;
+    }
+
+    console.log('Cache miss: generating new background');
+
     // Generate background using AI service
     let backgroundUrl: string;
     let generatedPrompt: string;
@@ -201,6 +289,9 @@ router.post('/generate-background', generateBackgroundLimiter, async (req: Reque
       const result = await aiService.generateBackground(prompt || '', assetDescription);
       backgroundUrl = result.backgroundUrl;
       generatedPrompt = result.generatedPrompt;
+
+      // Log cost for monitoring purposes
+      console.log(`Background generation cost: $${result.cost.toFixed(6)}`);
     } catch (error) {
       // Handle Gemini API errors with 502 status
       console.error('Gemini API error:', error);
@@ -219,36 +310,33 @@ router.post('/generate-background', generateBackgroundLimiter, async (req: Reque
       return;
     }
 
-    // Fetch the generated image from Gemini result URL
+    // Convert generated image (base64 data URL or HTTP URL) to buffer
     let imageBuffer: Buffer;
     try {
-      const response = await fetch(backgroundUrl);
-
-      if (!response.ok) {
-        throw new Error(`Failed to fetch generated image: HTTP ${response.status}`);
-      }
-
-      const contentType = response.headers.get('content-type');
-      if (!contentType || !contentType.startsWith('image/')) {
-        throw new Error(`Invalid content type from generated image URL: ${contentType}`);
-      }
-
-      const arrayBuffer = await response.arrayBuffer();
-      imageBuffer = Buffer.from(arrayBuffer);
+      imageBuffer = await imageUrlToBuffer(backgroundUrl);
     } catch (error) {
-      console.error('Error fetching generated image:', error);
+      console.error('Error converting generated image to buffer:', error);
 
       if (error instanceof Error) {
         res.status(502).json({
-          error: 'Image fetch error',
+          error: 'Image processing error',
           message: error.message,
         });
       } else {
         res.status(502).json({
-          error: 'Image fetch error',
-          message: 'Failed to fetch generated background image',
+          error: 'Image processing error',
+          message: 'Failed to process generated background image',
         });
       }
+      return;
+    }
+
+    // Validate image buffer is not empty
+    if (imageBuffer.length === 0) {
+      res.status(502).json({
+        error: 'Image processing error',
+        message: 'Generated image is empty',
+      });
       return;
     }
 
@@ -268,14 +356,30 @@ router.post('/generate-background', generateBackgroundLimiter, async (req: Reque
         res.status(500).json({
           error: 'Storage error',
           message: error.message,
+          retryable: true, // Signal to frontend that this can be retried
         });
       } else {
         res.status(500).json({
           error: 'Storage error',
-          message: 'Failed to upload background to storage',
+          message: 'Failed to save image, please try again',
+          retryable: true,
         });
       }
       return;
+    }
+
+    // Store in cache using dedicated background_cache table (no FK constraints)
+    // This allows caching without needing valid asset_id/user_id references
+    try {
+      statements.cacheBackground.run(
+        cacheKey, // prompt_hash (unique cache key)
+        s3Url, // background_s3_url (the cached value)
+        'gemini-2.5-flash-image' // ai_provider
+      );
+      console.log('Background cached successfully for prompt hash:', cacheKey);
+    } catch (error) {
+      // Non-fatal: cache insertion failed, but we have the generated image
+      console.error('Failed to cache background:', error);
     }
 
     // Return success response
@@ -283,6 +387,7 @@ router.post('/generate-background', generateBackgroundLimiter, async (req: Reque
       backgroundS3Url: s3Url,
       backgroundS3Key: s3Key,
       generatedPrompt: generatedPrompt,
+      cached: false,
     });
   } catch (error) {
     // Handle unexpected errors
@@ -363,6 +468,27 @@ router.post('/regenerate-background', regenerateBackgroundLimiter, async (req: R
       }
     }
 
+    // Generate cache key from assetDescription and newPrompt
+    const cacheKey = generateCacheKey(assetDescription, newPrompt || '');
+
+    // Check cache first
+    const { getStatements } = await import('../db.js');
+    const statements = getStatements();
+
+    const cachedResult = statements.getCachedBackground.get(cacheKey) as { background_s3_url: string } | undefined;
+
+    if (cachedResult && cachedResult.background_s3_url) {
+      console.log('Cache hit: returning cached background');
+      res.status(200).json({
+        backgroundS3Url: cachedResult.background_s3_url,
+        backgroundS3Key: cachedResult.background_s3_url.split('/').pop() || '',
+        cached: true,
+      });
+      return;
+    }
+
+    console.log('Cache miss: generating new background');
+
     // Generate background using AI service with the new prompt
     let backgroundUrl: string;
     let generatedPrompt: string;
@@ -370,6 +496,9 @@ router.post('/regenerate-background', regenerateBackgroundLimiter, async (req: R
       const result = await aiService.generateBackground(newPrompt || '', assetDescription);
       backgroundUrl = result.backgroundUrl;
       generatedPrompt = result.generatedPrompt;
+
+      // Log cost for monitoring purposes
+      console.log(`Background regeneration cost: $${result.cost.toFixed(6)}`);
     } catch (error) {
       // Handle Gemini API errors with 502 status
       console.error('Gemini API error:', error);
@@ -388,36 +517,33 @@ router.post('/regenerate-background', regenerateBackgroundLimiter, async (req: R
       return;
     }
 
-    // Fetch the generated image from Gemini result URL
+    // Convert generated image (base64 data URL or HTTP URL) to buffer
     let imageBuffer: Buffer;
     try {
-      const response = await fetch(backgroundUrl);
-
-      if (!response.ok) {
-        throw new Error(`Failed to fetch generated image: HTTP ${response.status}`);
-      }
-
-      const contentType = response.headers.get('content-type');
-      if (!contentType || !contentType.startsWith('image/')) {
-        throw new Error(`Invalid content type from generated image URL: ${contentType}`);
-      }
-
-      const arrayBuffer = await response.arrayBuffer();
-      imageBuffer = Buffer.from(arrayBuffer);
+      imageBuffer = await imageUrlToBuffer(backgroundUrl);
     } catch (error) {
-      console.error('Error fetching generated image:', error);
+      console.error('Error converting generated image to buffer:', error);
 
       if (error instanceof Error) {
         res.status(502).json({
-          error: 'Image fetch error',
+          error: 'Image processing error',
           message: error.message,
         });
       } else {
         res.status(502).json({
-          error: 'Image fetch error',
-          message: 'Failed to fetch generated background image',
+          error: 'Image processing error',
+          message: 'Failed to process generated background image',
         });
       }
+      return;
+    }
+
+    // Validate image buffer is not empty
+    if (imageBuffer.length === 0) {
+      res.status(502).json({
+        error: 'Image processing error',
+        message: 'Generated image is empty',
+      });
       return;
     }
 
@@ -437,25 +563,61 @@ router.post('/regenerate-background', regenerateBackgroundLimiter, async (req: R
         res.status(500).json({
           error: 'Storage error',
           message: error.message,
+          retryable: true, // Signal to frontend that this can be retried
         });
       } else {
         res.status(500).json({
           error: 'Storage error',
-          message: 'Failed to upload background to storage',
+          message: 'Failed to save image, please try again',
+          retryable: true,
         });
       }
       return;
     }
 
-    // Update story background_prompt if storyId was provided
+    // Store in cache and update story prompt if needed (using transaction if story exists)
+    const { db } = await import('../db.js');
+
     if (storyIdNum !== undefined) {
+      // Use transaction when updating story record
+      db.exec('BEGIN TRANSACTION');
+
       try {
-        const { getStatements } = await import('../db.js');
-        const statements = getStatements();
+        // Cache the background using dedicated background_cache table (no FK constraints)
+        statements.cacheBackground.run(
+          cacheKey, // prompt_hash (unique cache key)
+          s3Url, // background_s3_url (the cached value)
+          'gemini-2.5-flash-image' // ai_provider
+        );
+
+        // Update story background_prompt
         statements.updateStoryBackgroundPrompt.run(generatedPrompt, storyIdNum);
+
+        db.exec('COMMIT');
+        console.log('Background cached and story updated successfully');
       } catch (error) {
-        console.error('Database error updating story background_prompt:', error);
+        db.exec('ROLLBACK');
+        console.error('Database error during cache/story update:', {
+          operation: 'INSERT/UPDATE',
+          table: 'background_cache/stories',
+          storyId: storyIdNum,
+          cacheKey,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        });
         // Non-fatal error: continue and return the new background
+      }
+    } else {
+      // Just cache without transaction (single operation, non-critical)
+      try {
+        statements.cacheBackground.run(
+          cacheKey, // prompt_hash (unique cache key)
+          s3Url, // background_s3_url (the cached value)
+          'gemini-2.5-flash-image' // ai_provider
+        );
+        console.log('Background cached successfully for prompt hash:', cacheKey);
+      } catch (error) {
+        // Non-fatal: cache insertion failed, but we have the generated image
+        console.error('Failed to cache background:', error);
       }
     }
 
@@ -463,6 +625,7 @@ router.post('/regenerate-background', regenerateBackgroundLimiter, async (req: R
     res.status(200).json({
       backgroundS3Url: s3Url,
       backgroundS3Key: s3Key,
+      cached: false,
     });
   } catch (error) {
     // Handle unexpected errors

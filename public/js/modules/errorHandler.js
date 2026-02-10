@@ -43,9 +43,17 @@ export class ErrorHandler {
   /**
    * Handle file upload errors
    * @param {Error|string} error - The error object or message
+   * @param {Response} [response] - Optional response object for status code checking
    */
-  static handleUploadError(error) {
+  static handleUploadError(error, response = null) {
     const errorMessage = typeof error === 'string' ? error : error.message;
+    const status = response?.status;
+
+    // NETWORK_ERROR (fetch failed, no response)
+    if (error instanceof TypeError && errorMessage.toLowerCase().includes('fetch')) {
+      this.showToast('Connection issue, please check your internet and try again.');
+      return;
+    }
 
     // FILE_TOO_LARGE
     if (errorMessage.includes('exceeds the maximum allowed size') ||
@@ -60,6 +68,18 @@ export class ErrorHandler {
         errorMessage.includes('Invalid file extension') ||
         errorMessage.toLowerCase().includes('file type')) {
       this.showToast('This file type is not supported. Please upload a PNG, JPG, JPEG, or SVG file.');
+      return;
+    }
+
+    // 4xx CLIENT ERRORS (400-499)
+    if (status && status >= 400 && status < 500) {
+      this.showToast('Invalid request, please check your file and try again.');
+      return;
+    }
+
+    // 5xx SERVER ERRORS (500-599)
+    if (status && status >= 500) {
+      this.showToast('Server error, please retry in a moment.');
       return;
     }
 
@@ -83,9 +103,16 @@ export class ErrorHandler {
    */
   static handleAIError(error, response = null) {
     const errorMessage = typeof error === 'string' ? error : error.message;
+    const status = response?.status;
+
+    // NETWORK_ERROR (fetch failed, no response)
+    if (error instanceof TypeError && errorMessage.toLowerCase().includes('fetch')) {
+      this.showToast('Connection issue, please check your internet and try again.');
+      return;
+    }
 
     // RATE_LIMIT (429 status or rate limit message)
-    if (response?.status === 429 ||
+    if (status === 429 ||
         errorMessage.toLowerCase().includes('rate limit') ||
         errorMessage.toLowerCase().includes('quota') ||
         errorMessage.toLowerCase().includes('too many requests')) {
@@ -93,11 +120,28 @@ export class ErrorHandler {
       return;
     }
 
+    // 4xx CLIENT ERRORS (400-499)
+    if (status && status >= 400 && status < 500) {
+      this.showToast('Invalid request, please check your input and try again.');
+      return;
+    }
+
+    // 5xx SERVER ERRORS (500-599)
+    if (status && status >= 500) {
+      this.showToast('Server error, please retry in a moment.');
+      return;
+    }
+
     // TIMEOUT (request timeout or network timeout)
     if (errorMessage.toLowerCase().includes('timeout') ||
-        errorMessage.toLowerCase().includes('timed out') ||
-        errorMessage.toLowerCase().includes('network')) {
-      this.showToast('Request timed out. Please check your connection and try again.');
+        errorMessage.toLowerCase().includes('timed out')) {
+      this.showToast('Connection issue, please check your internet and try again.');
+      return;
+    }
+
+    // Generic network errors
+    if (errorMessage.toLowerCase().includes('network')) {
+      this.showToast('Connection issue, please check your internet and try again.');
       return;
     }
 
@@ -107,12 +151,12 @@ export class ErrorHandler {
         errorMessage.includes('Background generation failed') ||
         errorMessage.includes('Failed to generate') ||
         errorMessage.includes('Failed to regenerate')) {
-      this.showToast('AI service is temporarily unavailable. Please try again in a moment.');
+      this.showToast('Server error, please retry in a moment.');
       return;
     }
 
     // Generic AI error
-    this.showToast('AI processing failed. Please try again.');
+    this.showToast('Server error, please retry in a moment.');
   }
 
   /**

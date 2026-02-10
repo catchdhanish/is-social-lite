@@ -1,0 +1,78 @@
+{
+  "name": "Upload More Files to Selection Queue",
+  "description": "Enhance the multi-upload file preview screen to allow users to add additional files to their selection queue before starting the upload process",
+  "branchName": "ralph/upload-more",
+  "userStories": [
+    {
+      "id": "US-001",
+      "title": "Add 'Upload More' button to file preview screen",
+      "description": "As a user, I want to see an 'Upload More' button in the file preview screen so that I can add additional files to my selection before uploading.",
+      "acceptanceCriteria": [
+        "Add 'Upload More' button in file preview section (public/styles/main.css)",
+        "Button appears next to 'Upload All' button in the preview actions area",
+        "Button styled consistently with existing buttons (purple accent color)",
+        "Button triggers file input click (opens file picker dialog)",
+        "Button label reads: 'Upload More'",
+        "Button remains enabled while files are in preview (before 'Upload All' is clicked)",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 1,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-002",
+      "title": "Implement incremental file addition with validation",
+      "description": "As a user, I want to select additional files via 'Upload More' so that I can build my upload queue incrementally.",
+      "acceptanceCriteria": [
+        "Clicking 'Upload More' opens file picker (same behavior as initial selection)",
+        "File picker supports multiple file selection (existing behavior preserved)",
+        "New files are validated using existing validateFile() function",
+        "Valid files are added to the selectedFiles array (appended to end)",
+        "Invalid files show error messages without blocking valid additions",
+        "Detect duplicate filenames and show error: 'File already in queue: [filename]'",
+        "Duplicate files are not added to the queue",
+        "Enforce maximum limit of 20 files total in queue",
+        "If adding files would exceed 20 total, show error: 'Maximum 20 files allowed. Remove some files to add more.'",
+        "Files exceeding limit are not added to the queue",
+        "Call displayFilePreview() to refresh the preview grid with updated file list",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 2,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-001"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-003",
+      "title": "Update file statistics display automatically",
+      "description": "As a user, I want to see accurate file count and total size as I add more files so that I can monitor my upload queue.",
+      "acceptanceCriteria": [
+        "File count display updates automatically when files are added via 'Upload More'",
+        "Format: 'X file • X.XX MB' for singular, 'X files • X.XX MB' for plural",
+        "Total size calculation includes all files in selectedFiles array",
+        "Display updates immediately after new files are validated and added",
+        "Display is visible at top of file preview section (existing location)",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 3,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-002"
+      ],
+      "completionNotes": "Completed by agent"
+    }
+  ],
+  "metadata": {
+    "updatedAt": "2026-02-10T11:20:11.314Z"
+  }
+}

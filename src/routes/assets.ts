@@ -81,7 +81,7 @@ router.post('/upload-url', uploadUrlLimiter, async (req: Request, res: Response)
  */
 router.post('/', async (req: Request, res: Response) => {
   try {
-    const { s3Key, s3Url, filename, fileType } = req.body;
+    const { s3Key, s3Url, filename, fileType, collectionId, status } = req.body;
 
     // Validate required fields
     if (!s3Key || typeof s3Key !== 'string') {
@@ -116,26 +116,100 @@ router.post('/', async (req: Request, res: Response) => {
       return;
     }
 
-    // Insert asset record into database
+    // Validate collectionId if provided (optional field)
+    if (collectionId !== undefined && collectionId !== null) {
+      if (typeof collectionId !== 'number' || isNaN(collectionId)) {
+        res.status(400).json({
+          error: 'Invalid request',
+          message: 'collectionId must be a valid number if provided',
+        });
+        return;
+      }
+    }
+
+    // Validate status if provided (optional field)
+    if (status !== undefined && status !== null) {
+      const validStatuses = ['pending', 'processing', 'completed', 'error'];
+      if (typeof status !== 'string' || !validStatuses.includes(status)) {
+        res.status(400).json({
+          error: 'Invalid request',
+          message: 'status must be one of: pending, processing, completed, error',
+        });
+        return;
+      }
+    }
+
+    // Insert asset record into database with transaction
     // user_id=1 for now (auth comes later)
     // file_size=0 as placeholder (not available from client upload)
-    const { getStatements } = await import('../db.js');
+    const { getStatements, db } = await import('../db.js');
     const statements = getStatements();
 
-    const result = statements.createAsset.run(
-      1, // user_id (hardcoded for now)
-      s3Key, // file_path
-      fileType, // file_type
-      0, // file_size (placeholder)
-      filename // original_filename
-    );
+    // Begin transaction for asset creation
+    db.exec('BEGIN TRANSACTION');
 
-    res.status(201).json({
-      assetId: result.lastInsertRowid,
-    });
+    try {
+      let result;
+
+      // Use appropriate prepared statement based on whether status is provided
+      if (status !== undefined && status !== null) {
+        result = statements.createAssetWithCollectionAndStatus.run(
+          1, // user_id (hardcoded for now)
+          s3Url, // file_path (full S3 URL for analysis and display)
+          fileType, // file_type
+          0, // file_size (placeholder)
+          filename, // original_filename
+          collectionId ?? null, // collection_id (optional, defaults to null)
+          status // status (optional, provided by client)
+        );
+      } else {
+        result = statements.createAssetWithCollection.run(
+          1, // user_id (hardcoded for now)
+          s3Url, // file_path (full S3 URL for analysis and display)
+          fileType, // file_type
+          0, // file_size (placeholder)
+          filename, // original_filename
+          collectionId ?? null // collection_id (optional, defaults to null)
+        );
+      }
+
+      // Commit transaction on success
+      db.exec('COMMIT');
+
+      res.status(201).json({
+        assetId: result.lastInsertRowid,
+      });
+    } catch (error) {
+      // Rollback transaction on error
+      db.exec('ROLLBACK');
+
+      // Handle database errors with detailed logging
+      console.error('Database error during asset creation:', {
+        operation: 'INSERT',
+        table: 'assets',
+        s3Key,
+        fileType,
+        filename,
+        collectionId,
+        status,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      });
+
+      if (error instanceof Error) {
+        res.status(500).json({
+          error: 'Failed to record asset',
+          message: 'Database error occurred while saving asset',
+        });
+      } else {
+        res.status(500).json({
+          error: 'Failed to record asset',
+          message: 'Unknown error occurred',
+        });
+      }
+    }
   } catch (error) {
-    // Handle database errors
-    console.error('Error recording asset:', error);
+    // Handle unexpected errors (validation, S3, etc.)
+    console.error('Unexpected error in create asset endpoint:', error);
 
     if (error instanceof Error) {
       res.status(500).json({

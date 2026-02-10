@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { retryWithExponentialBackoff } from '../utils/retry.js';
 
 /**
  * S3Service - Handles file uploads to Launchpad Shared S3 Bucket
@@ -66,40 +67,66 @@ export class S3Service {
     s3Key: string;
     s3Url: string;
   }> {
+    // Generate S3 key: backgrounds/{storyId}-{timestamp}.png
+    const timestamp = Date.now();
+    const s3Key = `backgrounds/${storyId}-${timestamp}.png`;
+
+    // Construct upload URL
+    const uploadUrl = `${this.bucketUrl}/${s3Key}`;
+
     try {
-      // Generate S3 key: backgrounds/{storyId}-{timestamp}.png
-      const timestamp = Date.now();
-      const s3Key = `backgrounds/${storyId}-${timestamp}.png`;
+      // Wrap S3 upload in retry logic with exponential backoff
+      const result = await retryWithExponentialBackoff(
+        async () => {
+          // Upload to S3 using HTTP PUT
+          const response = await fetch(uploadUrl, {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'image/png',
+              'Cache-Control': 'public, max-age=31536000', // 1 year cache
+            },
+            body: imageBuffer,
+          });
 
-      // Construct upload URL
-      const uploadUrl = `${this.bucketUrl}/${s3Key}`;
+          if (!response.ok) {
+            const errorText = await response.text();
+            // Log detailed error information
+            console.error('S3 upload failed:', {
+              bucketUrl: this.bucketUrl,
+              s3Key,
+              status: response.status,
+              statusText: response.statusText,
+              errorText
+            });
+            throw new Error(`HTTP ${response.status}: ${errorText}`);
+          }
 
-      // Upload to S3 using HTTP PUT
-      const response = await fetch(uploadUrl, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'image/png',
-          'Cache-Control': 'public, max-age=31536000', // 1 year cache
+          // Public URL is the same as upload URL
+          const s3Url = uploadUrl;
+
+          return {
+            s3Key,
+            s3Url,
+          };
         },
-        body: imageBuffer,
+        3, // maxRetries
+        1000, // initialDelay (1 second)
+        { endpoint: 'S3 uploadBackground' } // context for logging
+      );
+
+      return result;
+    } catch (error) {
+      // Final error after all retries exhausted
+      console.error('S3 upload failed after all retries:', {
+        bucketUrl: this.bucketUrl,
+        s3Key,
+        error: error instanceof Error ? error.message : 'Unknown error'
       });
 
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}: ${await response.text()}`);
-      }
-
-      // Public URL is the same as upload URL
-      const s3Url = uploadUrl;
-
-      return {
-        s3Key,
-        s3Url,
-      };
-    } catch (error) {
       if (error instanceof Error) {
-        throw new Error(`Failed to upload background to S3: ${error.message}`);
+        throw new Error(`Failed to save image, please try again: ${error.message}`);
       }
-      throw new Error('Failed to upload background to S3: Unknown error');
+      throw new Error('Failed to save image, please try again');
     }
   }
 }

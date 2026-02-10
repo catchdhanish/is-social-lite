@@ -1,12 +1,34 @@
 import { retryWithExponentialBackoff } from '../utils/retry.js';
 
 /**
- * OpenRouter API response type
+ * OpenRouter API response type for chat completions
  */
 interface OpenRouterResponse {
   choices: Array<{
     message: {
       content: string;
+    };
+  }>;
+  usage?: {
+    prompt_tokens: number;
+    completion_tokens: number;
+  };
+}
+
+/**
+ * OpenRouter API response type for image generation
+ */
+interface OpenRouterImageResponse {
+  choices: Array<{
+    message: {
+      role: string;
+      content: string;
+      images?: Array<{
+        type: string;
+        image_url: {
+          url: string; // data:image/png;base64,... format
+        };
+      }>;
     };
   }>;
   usage?: {
@@ -22,6 +44,7 @@ interface OpenRouterResponse {
 export class AIService {
   private readonly OPENROUTER_API_URL = 'https://openrouter.ai/api/v1/chat/completions';
   private readonly VISION_MODEL = 'anthropic/claude-3.5-sonnet';
+  private readonly IMAGE_GEN_MODEL = 'google/gemini-2.5-flash-image';
   private readonly apiKey: string;
 
   constructor() {
@@ -43,8 +66,9 @@ export class AIService {
     description: string;
     cost: number;
   }> {
-    // Wrap entire analysis flow in retry logic
-    return await retryWithExponentialBackoff(async () => {
+    // Wrap entire analysis flow in retry logic with context
+    return await retryWithExponentialBackoff(
+      async () => {
       // Fetch image and convert to base64
       const imageData = await this.fetchImageAsBase64(imageUrl);
 
@@ -64,7 +88,11 @@ export class AIService {
         description: description.trim(),
         cost: totalCost,
       };
-    });
+      },
+      3, // maxRetries
+      1000, // initialDelay
+      { model: this.VISION_MODEL, endpoint: 'analyzeAsset' }
+    );
   }
 
   /**
@@ -166,25 +194,11 @@ export class AIService {
   }
 
   /**
-   * Generate Instagram Story background using an image generation API
-   *
-   * NOTE: This is a placeholder implementation. OpenRouter does not support image generation.
-   * To implement actual background generation, integrate with one of these services:
-   * - Replicate (Flux, SDXL models): https://replicate.com
-   * - OpenAI DALL-E 3: https://platform.openai.com/docs/api-reference/images
-   * - Stability AI (Stable Diffusion): https://platform.stability.ai
-   * - Google Imagen (via Vertex AI): https://cloud.google.com/vertex-ai/docs/generative-ai/image/overview
-   *
-   * Expected prompt structure when properly implemented:
-   * - Instagram Story dimensions (1080x1920px)
-   * - Complement asset description: {assetDescription}
-   * - User request: {prompt}
-   * - Visually cohesive, clear center space, complementary colors
-   * - Subtle textures/gradients, no competing central elements
+   * Generate Instagram Story background using Google Gemini 2.5 Flash Image via OpenRouter
    *
    * @param prompt - User prompt for background style/theme
    * @param assetDescription - Description of the asset to complement
-   * @returns Object containing background URL, the prompt used, and generated prompt
+   * @returns Object containing background URL (base64 data URL), the prompt used, and generated prompt
    */
   async generateBackground(
     prompt: string,
@@ -193,11 +207,13 @@ export class AIService {
     backgroundUrl: string;
     prompt: string;
     generatedPrompt: string;
+    cost: number;
   }> {
-    // Wrap background generation in retry logic
-    return await retryWithExponentialBackoff(async () => {
-      // Construct the full prompt for when this is properly implemented
-      const fullPrompt = `Create an Instagram Story background image (1080x1920px) that complements the following asset:
+    // Wrap background generation in retry logic with context
+    return await retryWithExponentialBackoff(
+      async () => {
+      // Construct the full prompt for image generation
+      const fullPrompt = `Create an Instagram Story background image (1080x1920px, 9:16 aspect ratio) that complements the following asset:
 
 Asset Description: ${assetDescription}
 
@@ -211,17 +227,63 @@ Requirements:
 - Professional and eye-catching design suitable for social media
 - Avoid text or complex central elements that would compete with the main asset`;
 
-      // TODO: Replace with actual image generation API (Replicate, DALL-E, Stability AI, or Imagen)
-      // For now, return a placeholder URL to enable the UI flow
-      console.log(`Placeholder: Image generation not yet implemented. Prompt: ${fullPrompt}`);
-      const placeholderBackgroundUrl = 'https://via.placeholder.com/1080x1920/6366f1/ffffff?text=Background+Placeholder';
+      // Call OpenRouter API with Gemini 2.5 Flash Image model
+      const response = await fetch(this.OPENROUTER_API_URL, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${this.apiKey}`,
+          'Content-Type': 'application/json',
+          'HTTP-Referer': process.env['PUBLIC_URL'] || 'http://localhost:3000',
+          'X-Title': 'Instagram Story Generator',
+        },
+        body: JSON.stringify({
+          model: this.IMAGE_GEN_MODEL,
+          messages: [
+            {
+              role: 'user',
+              content: fullPrompt,
+            },
+          ],
+          modalities: ['image', 'text'],
+          image_config: {
+            aspect_ratio: '9:16', // Instagram Story format (1080x1920)
+          },
+        }),
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`OpenRouter image generation error: ${response.status} - ${errorText}`);
+      }
+
+      const data = await response.json() as OpenRouterImageResponse;
+
+      // Extract base64 image from response
+      const generatedImage = data.choices?.[0]?.message?.images?.[0];
+      if (!generatedImage || !generatedImage.image_url?.url) {
+        throw new Error('No image returned from OpenRouter API');
+      }
+
+      // Calculate cost based on token usage
+      // Gemini 2.5 Flash Image pricing: $30/1M tokens for output
+      const inputCost = ((data.usage?.prompt_tokens || 0) / 1_000_000) * 0;
+      const outputCost = ((data.usage?.completion_tokens || 0) / 1_000_000) * 30;
+      const totalCost = inputCost + outputCost;
+
+      // Return base64 data URL directly
+      const backgroundUrl = generatedImage.image_url.url;
 
       return {
-        backgroundUrl: placeholderBackgroundUrl,
+        backgroundUrl, // data:image/png;base64,... format
         prompt: prompt || 'Create a complementary background',
-        generatedPrompt: fullPrompt
+        generatedPrompt: fullPrompt,
+        cost: totalCost,
       };
-    });
+      },
+      3, // maxRetries
+      1000, // initialDelay
+      { model: this.IMAGE_GEN_MODEL, endpoint: 'generateBackground' }
+    );
   }
 }
 

@@ -10,6 +10,7 @@ import assetsRouter from './routes/assets.js';
 import aiRouter from './routes/ai.js';
 import brandRouter from './routes/brand.js';
 import storiesRouter from './routes/stories.js';
+import collectionsRouter from './routes/collections.js';
 import healthRouter from './routes/health.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { validateEnv, logConfig } from './config/env.js';
@@ -30,7 +31,18 @@ const PORT = config.PORT;
 const NODE_ENV = config.NODE_ENV;
 
 // Middleware
-app.use(helmet()); // Security headers
+// Configure Helmet with CSP that allows connections to BUCKET_URL
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      connectSrc: ["'self'", config.BUCKET_URL],
+      imgSrc: ["'self'", "data:", config.BUCKET_URL],
+      styleSrc: ["'self'", "https:", "'unsafe-inline'"], // Allow Google Fonts
+      fontSrc: ["'self'", "https:", "data:"],
+    },
+  },
+}));
 app.use(cors()); // Enable CORS for all origins
 app.use(express.json({ limit: '10mb' })); // Parse JSON bodies with 10mb limit
 app.use(express.urlencoded({ extended: true, limit: '10mb' })); // Parse URL-encoded bodies
@@ -44,6 +56,7 @@ app.use('/api/assets', assetsRouter);
 app.use('/api/ai', aiRouter);
 app.use('/api/brand', brandRouter);
 app.use('/api/stories', storiesRouter);
+app.use('/api/collections', collectionsRouter);
 
 // Health check endpoint
 app.use('/health', healthRouter);
@@ -51,11 +64,17 @@ app.use('/health', healthRouter);
 // Error handler middleware (must be last)
 app.use(errorHandler);
 
-// Start server
-app.listen(PORT, () => {
+// Start server only if not in test mode
+// In test mode, supertest will handle the server
+if (NODE_ENV !== 'test') {
+  app.listen(PORT, () => {
+    console.log(`Server running on port ${PORT} in ${NODE_ENV} mode`);
+    console.log(`Health check available at http://localhost:${PORT}/health`);
+  });
+} else {
   console.log(`Server running on port ${PORT} in ${NODE_ENV} mode`);
   console.log(`Health check available at http://localhost:${PORT}/health`);
-});
+}
 
 // Export app for testing
 export default app;

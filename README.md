@@ -16,16 +16,14 @@ Internal tool for LottieFiles teams to generate Instagram Story-ready images fro
 - **Frontend**: Vanilla JavaScript (no framework)
 - **Backend**: Node.js 20+ with Express and TypeScript
 - **Database**: SQLite with better-sqlite3
-- **Storage**: AWS S3
-- **AI Services**: Claude Vision API (Anthropic), Gemini Image API (Google)
+- **Storage**: Launchpad Shared S3 Bucket
+- **AI Services**: OpenRouter (unified API for Claude Vision and other models)
 
 ## Prerequisites
 
 - Node.js 20 or higher
 - npm 10 or higher
-- AWS Account with S3 access
-- Anthropic API key (for Claude Vision)
-- Google API key (for Gemini)
+- OpenRouter API key (for AI-powered features)
 
 ## Setup Instructions
 
@@ -45,22 +43,34 @@ Copy the example environment file and fill in your credentials:
 cp .env.example .env
 ```
 
-Edit `.env` and add your API keys and AWS credentials:
+Edit `.env` and add your OpenRouter API key:
 
 ```env
 NODE_ENV=development
 PORT=3000
 
-# API Keys
-ANTHROPIC_API_KEY=your_anthropic_api_key_here
-GOOGLE_API_KEY=your_google_api_key_here
+# OpenRouter API (for Claude Vision asset analysis)
+# Get your API key from: https://openrouter.ai/keys
+OPENROUTER_API_KEY=your_openrouter_api_key_here
 
-# AWS S3
-AWS_REGION=us-east-1
-AWS_ACCESS_KEY_ID=your_aws_access_key_id
-AWS_SECRET_ACCESS_KEY=your_aws_secret_access_key
-S3_BUCKET=your-bucket-name
+# Launchpad Shared S3 Bucket (automatically provided when deployed)
+# For local development, use mock S3 server (see below)
+BUCKET_URL=http://localhost:9000/test-bucket
 ```
+
+#### Local Development with Mock S3
+
+For local development, you can use the included mock S3 server:
+
+```bash
+# Start mock S3 server (in a separate terminal)
+npm run dev:mock-s3
+
+# Then start the application
+npm run dev
+```
+
+The mock S3 server runs on `http://localhost:9000` and simulates S3 bucket operations with in-memory storage.
 
 ### 3. Initialize Database
 
@@ -85,9 +95,10 @@ The application will be available at `http://localhost:3000`
 - `npm run typecheck` - Run TypeScript type checking
 - `npm run lint` - Run ESLint
 - `npm run lint:fix` - Run ESLint and auto-fix issues
-- `npm test` - Run tests (not yet implemented)
+- `npm test` - Run tests with Vitest
 - `npm run db:init` - Initialize SQLite database
 - `npm run db:seed` - Seed database with brand assets
+- `npm run dev:mock-s3` - Start mock S3 server for local development
 
 ## Project Structure
 
@@ -149,6 +160,76 @@ npm run lint:fix  # Auto-fix issues
 npm run build
 npm start
 ```
+
+## Quality Gates
+
+Before committing code, ensure all quality checks pass:
+
+```bash
+npm run typecheck && npm run lint
+```
+
+This runs TypeScript type checking and ESLint validation. All code must pass both checks before deployment.
+
+## Troubleshooting
+
+### Common Issues
+
+#### CORS Errors
+
+If you see CORS errors in the browser console:
+
+1. Verify the server is running on the expected port (default: 3000)
+2. Check that `PUBLIC_URL` in `.env` matches your frontend URL
+3. The server automatically sets CORS headers for the configured origin
+
+#### Content Security Policy (CSP) Errors
+
+If images or scripts fail to load due to CSP:
+
+1. Check the CSP headers in `src/middleware/security.ts`
+2. For local development with mock S3, ensure `http://localhost:9000` is in the CSP `img-src` directive
+3. External resources (fonts, AI-generated images) must be whitelisted in CSP
+
+#### Database Errors
+
+**"SQLITE_CONSTRAINT: FOREIGN KEY constraint failed"**
+
+- Run `npm run db:init` to ensure database schema is up to date
+- For tests, this error is expected in cache operations and can be ignored
+
+**"Database file not found"**
+
+- Run `npm run db:init` to create the database
+- Ensure the `data/` directory exists (created automatically on first run)
+
+#### Mock S3 Server Issues
+
+**"Connection refused on localhost:9000"**
+
+- Ensure mock S3 server is running: `npm run dev:mock-s3`
+- Check that port 9000 is not already in use
+- Verify `BUCKET_URL=http://localhost:9000/test-bucket` in `.env`
+
+**"Files not persisting between sessions"**
+
+- This is expected behavior - mock S3 uses in-memory storage
+- Files are cleared when the mock server restarts
+- For persistent storage, use a real S3 bucket
+
+#### OpenRouter API Errors
+
+**"Invalid API key"**
+
+- Get a valid API key from https://openrouter.ai/keys
+- Ensure `OPENROUTER_API_KEY` is set in `.env`
+- Restart the server after updating `.env`
+
+**"Rate limit exceeded"**
+
+- OpenRouter has rate limits on free tier
+- Wait a few minutes before retrying
+- Consider upgrading your OpenRouter plan for higher limits
 
 ## Deployment
 

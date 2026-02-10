@@ -1,0 +1,144 @@
+{
+  "name": "UI Fixes - Canvas Display, Database Caching, and Full-Width Layout",
+  "description": "Fix three critical issues: (1) Canvas not displaying after background generation, (2) Database FK constraints preventing background caching, (3) Cramped UI layout with full-width Figma-style design",
+  "branchName": "ralph/ui-fixes",
+  "userStories": [
+    {
+      "id": "US-058",
+      "title": "Investigate and fix canvas display issue",
+      "description": "As a developer, I want to understand why the canvas isn't showing after background generation so that users can see their generated story.",
+      "acceptanceCriteria": [
+        "Review showCanvas() function in public/app.js",
+        "Add console logging to track Promise.all resolution for loadAsset() and loadBackground()",
+        "Identify root cause of silent failure (likely CORS, image loading, or canvas initialization)",
+        "Fix the root cause (e.g., handle CORS properly, add error boundaries, fix canvas rendering)",
+        "Ensure canvasSection.style.display = 'block' is reached after images load",
+        "Add try-catch around canvas operations with user-friendly error messages",
+        "Test with real generated background from Gemini",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 1,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-059",
+      "title": "Add progress bar for canvas image loading",
+      "description": "As a user, I want to see loading progress when images are being loaded into the canvas so that I know the app is working.",
+      "acceptanceCriteria": [
+        "Create progress bar component that shows 0-100% progress",
+        "Track loading progress for both asset image and background image",
+        "Show progress bar below 'Background generated successfully!' message",
+        "Update progress as each image loads (asset = 50%, background = 100%)",
+        "Hide progress bar once canvas is fully rendered",
+        "Show 'Loading canvas...' text with progress percentage",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 2,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-058"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-060",
+      "title": "Investigate database FK constraints and fix caching",
+      "description": "As a developer, I want to understand why background caching is failing with FK constraints so that identical prompts can be cached properly.",
+      "acceptanceCriteria": [
+        "Review database schema in src/db.ts for all FK relationships",
+        "Check stories table FK constraints (user_id, asset_id, etc.)",
+        "Review caching code in src/routes/ai.ts around line 373",
+        "Identify which FK is failing (likely asset_id or user_id)",
+        "Determine correct caching strategy: create story record first OR cache to separate table",
+        "Document FK relationships and caching flow in code comments",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 3,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-061",
+      "title": "Fix background caching implementation",
+      "description": "As a user, I want my generated backgrounds to be cached so that identical prompts don't waste API costs.",
+      "acceptanceCriteria": [
+        "If using stories table: create story record before caching background",
+        "If using separate cache table: create background_cache table with (cache_key, s3_url, created_at)",
+        "Update caching logic in src/routes/ai.ts to use correct approach",
+        "Ensure cache lookup works before generating new backgrounds",
+        "Test: generate background twice with same prompt, second should be instant (cache hit)",
+        "Log cache hits/misses for monitoring",
+        "Handle cache errors gracefully (don't break background generation if caching fails)",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 4,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-060"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-062",
+      "title": "Design full-width Figma-style layout",
+      "description": "As a user, I want a full-width layout with canvas on the left and controls on the right so that I have more space to work.",
+      "acceptanceCriteria": [
+        "Use frontend-design skill to create new layout design",
+        "Container expands to full viewport width (remove max-width: 800px)",
+        "Canvas section on left (60-70% width) with fixed aspect ratio for 9:16 story",
+        "Sidebar on right (30-40% width) with all controls (description, text overlays, brand assets)",
+        "Sidebar should be scrollable if content overflows",
+        "Design should be modern and polished (similar to Figma/Canva editor interface)",
+        "Include proper spacing, shadows, and visual hierarchy",
+        "Canvas should be centered vertically and horizontally within its container",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 5,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-063",
+      "title": "Implement full-width layout in HTML/CSS",
+      "description": "As a developer, I want to implement the new full-width layout so that the UI matches the design.",
+      "acceptanceCriteria": [
+        "Update public/index.html to restructure editor layout",
+        "Update public/styles.css with new layout styles",
+        "Change .editor-section from single-column to two-column grid/flexbox",
+        "Canvas container takes 60-70% width, sidebar takes 30-40% width",
+        "Add .editor-layout { display: flex; gap: 2rem; width: 100%; }",
+        "Add .canvas-container { flex: 0 0 65%; } and .editor-sidebar { flex: 1; overflow-y: auto; }",
+        "Remove container max-width restriction for editor section",
+        "Ensure responsive behavior on smaller screens (stack vertically below 1024px)",
+        "Test layout with different viewport sizes",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 6,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-062"
+      ],
+      "completionNotes": "Completed by agent"
+    }
+  ],
+  "metadata": {
+    "createdAt": "2026-02-10T06:50:00.000Z",
+    "updatedAt": "2026-02-10T07:07:50.957Z"
+  }
+}

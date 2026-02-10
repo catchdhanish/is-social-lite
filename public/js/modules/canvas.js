@@ -80,8 +80,11 @@ export class CanvasEditor {
    * @returns {Promise<HTMLImageElement>} Loaded image element
    */
   async loadImage(url) {
+    console.log('[CanvasEditor.loadImage] Loading image from URL:', url);
+
     // Check cache first
     if (this.imageCache.has(url)) {
+      console.log('[CanvasEditor.loadImage] Image found in cache');
       return this.imageCache.get(url);
     }
 
@@ -90,17 +93,51 @@ export class CanvasEditor {
 
       // Set crossOrigin before src to handle CORS
       img.crossOrigin = 'anonymous';
+      console.log('[CanvasEditor.loadImage] Set crossOrigin to anonymous');
 
       img.onload = () => {
+        console.log('[CanvasEditor.loadImage] Image loaded successfully:', {
+          url,
+          width: img.width,
+          height: img.height,
+          naturalWidth: img.naturalWidth,
+          naturalHeight: img.naturalHeight
+        });
+
+        // Validate that image actually loaded with dimensions
+        if (img.naturalWidth === 0 || img.naturalHeight === 0) {
+          const error = new Error(`Image loaded but has invalid dimensions: ${url}`);
+          console.error('[CanvasEditor.loadImage] Invalid image dimensions:', error);
+          reject(error);
+          return;
+        }
+
         // Cache the loaded image
         this.imageCache.set(url, img);
         resolve(img);
       };
 
-      img.onerror = () => {
-        reject(new Error(`Failed to load image from ${url}`));
+      img.onerror = (event) => {
+        const errorDetails = {
+          url,
+          crossOrigin: img.crossOrigin,
+          eventType: event?.type,
+          message: 'Image failed to load - possible CORS issue, network error, or invalid URL'
+        };
+        console.error('[CanvasEditor.loadImage] Image load error:', errorDetails);
+
+        // Try to provide more specific error message
+        let errorMessage = `Failed to load image from ${url}`;
+        if (url.includes('http://')) {
+          errorMessage += ' (HTTP URLs may cause CORS issues, ensure HTTPS)';
+        } else if (!url.startsWith('http://') && !url.startsWith('https://') && !url.startsWith('/')) {
+          errorMessage += ' (Invalid URL format)';
+        }
+
+        reject(new Error(errorMessage));
       };
 
+      console.log('[CanvasEditor.loadImage] Setting img.src to:', url);
       img.src = url;
     });
   }
@@ -111,10 +148,16 @@ export class CanvasEditor {
    * @returns {Promise<void>}
    */
   async loadBackground(s3Url) {
+    console.log('[CanvasEditor.loadBackground] Starting background load:', s3Url);
     try {
       this.backgroundImage = await this.loadImage(s3Url);
+      console.log('[CanvasEditor.loadBackground] Background loaded successfully');
     } catch (error) {
-      console.error('Failed to load background:', error);
+      console.error('[CanvasEditor.loadBackground] Failed to load background:', {
+        url: s3Url,
+        error: error.message,
+        stack: error.stack
+      });
       throw new Error(`Background load failed: ${error.message}`);
     }
   }
@@ -125,10 +168,16 @@ export class CanvasEditor {
    * @returns {Promise<void>}
    */
   async loadAsset(s3Url) {
+    console.log('[CanvasEditor.loadAsset] Starting asset load:', s3Url);
     try {
       this.assetImage = await this.loadImage(s3Url);
+      console.log('[CanvasEditor.loadAsset] Asset loaded successfully');
     } catch (error) {
-      console.error('Failed to load asset:', error);
+      console.error('[CanvasEditor.loadAsset] Failed to load asset:', {
+        url: s3Url,
+        error: error.message,
+        stack: error.stack
+      });
       throw new Error(`Asset load failed: ${error.message}`);
     }
   }
@@ -301,8 +350,11 @@ export class CanvasEditor {
    * Composition order: background → asset → logo → text layers
    */
   render() {
-    // Clear canvas
-    this.ctx.clearRect(0, 0, this.CANVAS_WIDTH, this.CANVAS_HEIGHT);
+    console.log('[CanvasEditor.render] Starting canvas render');
+    try {
+      // Clear canvas
+      this.ctx.clearRect(0, 0, this.CANVAS_WIDTH, this.CANVAS_HEIGHT);
+      console.log('[CanvasEditor.render] Canvas cleared');
 
     // Layer 1: Background
     if (this.backgroundImage) {
@@ -387,6 +439,18 @@ export class CanvasEditor {
         'bold',
         textMaxWidth
       );
+    }
+
+      console.log('[CanvasEditor.render] Render completed successfully');
+    } catch (error) {
+      console.error('[CanvasEditor.render] Error during canvas rendering:', {
+        message: error.message,
+        stack: error.stack,
+        hasBackground: !!this.backgroundImage,
+        hasAsset: !!this.assetImage,
+        hasLogo: !!this.logoImage
+      });
+      throw new Error(`Canvas rendering failed: ${error.message}`);
     }
   }
 

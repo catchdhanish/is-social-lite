@@ -1,0 +1,120 @@
+{
+  "name": "Fix Critical Multi-Upload Bugs",
+  "description": "Address four critical bugs that block core functionality: scrolling disabled, assets regenerate wastefully, Apply to All doesn't work, and Download All button hidden",
+  "branchName": "ralph/bugfixes",
+  "userStories": [
+    {
+      "id": "US-001",
+      "title": "Fix scroll blocking in split-view CSS",
+      "description": "As a user, I want to scroll through collections with many assets so that I can navigate without the interface being cut off.",
+      "acceptanceCriteria": [
+        "Remove overflow: hidden from body.editor-mode (line 83 in public/styles/main.css)",
+        "Change .editor-section overflow from hidden to visible or remove (line 416)",
+        "Change .split-view-container overflow from hidden to visible (line 534)",
+        "Verify .thumbnail-grid retains overflow-y: auto (line 642 - already correct)",
+        "Verify .editor-sidebar retains overflow-y: auto (line 1158 - already correct)",
+        "Test with 10+ assets to confirm scrolling works in both thumbnail panel and editor sidebar",
+        "Ensure canvas area remains fixed (doesn't scroll)",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 1,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-002",
+      "title": "Include story data in collection assets endpoint",
+      "description": "As a developer, I want the backend to return story data with assets so that the frontend can load existing stories without regenerating.",
+      "acceptanceCriteria": [
+        "Modify GET /api/collections/:id/assets endpoint in src/routes/collections.ts (around line 324)",
+        "For each asset, join with stories table using statements.getStoriesByAsset.get(asset.id)",
+        "Return assets array with story property: { ...asset, story: story || null }",
+        "If no story exists for an asset, story property is null",
+        "Response format: { collection, assets: [{ id, file_path, story: { title, description, cta_text, background_s3_url, ... } }] }",
+        "Verify existing SQL statement getStoriesByAsset is available in src/db.ts",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 2,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-003",
+      "title": "Load existing stories instead of regenerating",
+      "description": "As a user, I want to click between assets without regenerating AI content so that I can review existing stories quickly without wasting API calls.",
+      "acceptanceCriteria": [
+        "Modify selectAsset() function in public/app.js (line 244)",
+        "Check if asset.story exists before calling analyzeAsset()",
+        "If story exists: load story data into editor (background, title, description, cta) and render canvas",
+        "If story is null: call analyzeAsset() to generate new story (first-time generation)",
+        "Create new function loadExistingStory(asset, story) to populate editor without API calls",
+        "Update storyData object with: assetId, assetS3Url, title, description, cta from story",
+        "Call canvas rendering function with story.background_s3_url",
+        "Show description section with existing AI description",
+        "Verify no API calls to /api/ai/analyze-asset or /api/ai/generate-background for existing stories",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 3,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-002"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-004",
+      "title": "Refresh canvas after Apply to All completes",
+      "description": "As a user, I want to see updated text overlays immediately after clicking Apply to All so that I can verify changes across all assets.",
+      "acceptanceCriteria": [
+        "Modify applyDefaultsToAllStories() in public/app.js (line 1867)",
+        "After successful API response (line 1884), reload collection assets to get updated story data",
+        "Call await loadCollectionAssets(currentCollection.id) to refresh all asset data",
+        "Re-select current asset: if (selectedAssetId) selectAsset(selectedAssetId)",
+        "This will trigger canvas re-render with updated text from database",
+        "Show success message with count: Applied default text to X stories",
+        "Verify all thumbnails remain in view after refresh (preserve scroll position if possible)",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 4,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-003"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-005",
+      "title": "Fix Download All button visibility",
+      "description": "As a user, I want to see the Download All button in the collection header so that I can download all stories as a ZIP file.",
+      "acceptanceCriteria": [
+        "Remove inline style=\"display: none;\" from #downloadAllBtn in public/index.html (line 78)",
+        "Button should have no inline display style, only disabled attribute",
+        "Verify showSplitView() correctly sets downloadAllBtn.style.display = 'inline-flex' (line 148)",
+        "Verify updateDownloadAllButtonState() correctly enables/disables button based on completed stories",
+        "Button should be visible but disabled when no completed stories exist",
+        "Button should be visible and enabled when at least 1 story is completed",
+        "Test by uploading images and verifying button appears in collection header",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 5,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [],
+      "completionNotes": "Completed by agent"
+    }
+  ],
+  "metadata": {
+    "updatedAt": "2026-02-10T12:06:54.139Z"
+  }
+}

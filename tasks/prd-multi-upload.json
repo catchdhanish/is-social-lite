@@ -1,0 +1,287 @@
+{
+  "name": "Multi-Image Upload & Batch Story Generation",
+  "description": "Transform the Instagram Story Generator from single-image workflow to batch processing capability with collections, default text settings, and bulk export",
+  "branchName": "ralph/multi-upload",
+  "userStories": [
+    {
+      "id": "US-075",
+      "title": "Update database schema with migrations",
+      "description": "As a developer, I want database migrations to safely add new tables and columns without losing data.",
+      "acceptanceCriteria": [
+        "Add migration script to create collections table if not exists",
+        "Add migration to add collection_id column to assets table (nullable, for backwards compatibility)",
+        "Add migration to add archived column to collections table (default false)",
+        "Add migration to add custom_date_label column to collections table (nullable)",
+        "Add migration to add status column to assets table: pending, processing, completed, error",
+        "All migrations are idempotent (safe to run multiple times)",
+        "Update scripts/init-db.ts to include new schema",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 1,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-065",
+      "title": "Create collections data model and API",
+      "description": "As a developer, I want a database schema for collections so that batch uploads can be organized and persisted.",
+      "acceptanceCriteria": [
+        "Create collections table in src/db.ts with: id, user_id, name, created_at, updated_at, archived, custom_date_label",
+        "Auto-generate collection name with timestamp: 'Upload YYYY-MM-DD HH:MM'",
+        "Add collection_id foreign key to assets table",
+        "Create API endpoint POST /api/collections to create new collection",
+        "Create API endpoint PATCH /api/collections/:id to rename collection",
+        "Create API endpoint PATCH /api/collections/:id/archive to toggle archived status",
+        "Add collection_id to asset creation flow",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 2,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-075"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-064",
+      "title": "Add multi-file upload support to drop zone",
+      "description": "As a user, I want to upload multiple images at once via drag-and-drop or file picker so that I can process batches efficiently.",
+      "acceptanceCriteria": [
+        "Drop zone accepts multiple files in single drag-and-drop action",
+        "File picker (click to browse) supports multiple file selection",
+        "Display file count and total size before processing starts",
+        "Show thumbnail preview of selected files before upload confirmation",
+        "Validate all files meet requirements (PNG/JPG/SVG, max 10MB each)",
+        "Show clear error messages for invalid files without blocking valid ones",
+        "Add 'Upload All' button to confirm batch upload",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 3,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-066",
+      "title": "Implement background processing queue for batch uploads",
+      "description": "As a user, I want to see progress as multiple images are processed so that I know the system is working.",
+      "acceptanceCriteria": [
+        "Process images sequentially (1 at a time) to control API costs",
+        "Show progress indicator: 'Processing 3 of 5 images...'",
+        "Display spinner while processing current image",
+        "Update progress count after each image completes",
+        "On failure: retry once, then mark as error and continue to next image",
+        "Store processing status in assets table: pending, processing, completed, error",
+        "All images in batch use same collection_id",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 4,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-064",
+        "US-065"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-067",
+      "title": "Build split-view interface for multi-image editing",
+      "description": "As a user, I want to see all my uploaded images in a grid and edit each story individually so that I can efficiently manage multiple stories.",
+      "acceptanceCriteria": [
+        "Expand app to full viewport width (remove max-width constraint on editor)",
+        "Left panel (30% width): Vertical scrollable grid of asset thumbnails",
+        "Right panel (70% width): Story editor for selected asset (canvas + sidebar)",
+        "Thumbnail shows asset image only (not composed story)",
+        "Selected thumbnail has highlight border/background color",
+        "Click thumbnail to load that story into editor",
+        "Show processing status badge on thumbnails (spinner for processing, checkmark for complete, X for error)",
+        "Add collection name header at top with rename button",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 5,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-066"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-068",
+      "title": "Add default text settings for collections",
+      "description": "As a user, I want to set default text overlays that apply to all stories in a collection so that I don't have to re-enter the same text for each image.",
+      "acceptanceCriteria": [
+        "Add 'Default Text Settings' section above thumbnail grid",
+        "Include inputs: Default Title, Default Description, Default CTA",
+        "Add 'Apply to All' button that updates text for all stories in collection immediately",
+        "When user changes default text and clicks 'Apply to All', update all stories in database",
+        "Individual story text can still be edited independently after applying defaults",
+        "Changing default text does NOT auto-apply to stories (requires 'Apply to All' click)",
+        "Show confirmation toast: 'Default text applied to X stories'",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 6,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-065",
+        "US-067"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-073",
+      "title": "Add optional custom date label field",
+      "description": "As a user, I want to add custom date labels to collections for record-keeping purposes.",
+      "acceptanceCriteria": [
+        "Add custom_date_label TEXT column to collections table (nullable)",
+        "Add optional text input in collection header: 'Custom Date Label'",
+        "Input is editable and auto-saves on blur (debounced)",
+        "Display custom date label in history view below collection name",
+        "Format: 'Custom Date: [label]' if set, empty if null",
+        "Max length 100 characters",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 7,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-065"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-069",
+      "title": "Implement regenerate background for individual stories",
+      "description": "As a user, I want to regenerate the background for a specific story while keeping the asset so that I can try different styles.",
+      "acceptanceCriteria": [
+        "Add 'Regenerate Background' button in story editor sidebar",
+        "Button shows custom prompt input (optional) before regenerating",
+        "Call POST /api/ai/generate-background with existing asset description",
+        "Replace old background S3 URL in stories table (don't keep version history)",
+        "Update canvas with new background immediately",
+        "Show progress spinner during regeneration",
+        "Handle errors gracefully with retry option",
+        "Update background_cache with new hash if prompt changed",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 8,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-067"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-070",
+      "title": "Add re-export functionality without regeneration",
+      "description": "As a user, I want to edit text overlays and re-export a story without regenerating the background so that I can quickly iterate on text.",
+      "acceptanceCriteria": [
+        "Text changes in editor update stories table immediately (debounced save)",
+        "Add 'Export Story' button on individual story editor",
+        "Export generates final 1080x1920 PNG with current text overlays + background + asset",
+        "Download file named: '[collection-name]-[asset-id].png'",
+        "Export does NOT call AI APIs (uses existing background)",
+        "Show success toast with download link",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 9,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-067"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-071",
+      "title": "Build collections history view with pagination",
+      "description": "As a user, I want to see all my past collections with pagination so that I can find and manage old uploads.",
+      "acceptanceCriteria": [
+        "Add 'History' navigation link/tab that shows collections list view",
+        "Query collections table: WHERE archived = false ORDER BY created_at DESC",
+        "Show 20 collections per page with 'Load More' button",
+        "Each collection shows: name, thumbnail (first asset), upload date, asset count, custom date label (if set)",
+        "Click collection card to open split-view editor for that collection",
+        "Add search input to filter collections by name",
+        "Add 'Archive' button on each collection card",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 10,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-065"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-072",
+      "title": "Implement collection archiving",
+      "description": "As a user, I want to archive old collections to keep my workspace clean while preserving data.",
+      "acceptanceCriteria": [
+        "Add archived boolean column to collections table (default false)",
+        "'Archive' button on collection card sets archived = true",
+        "Archived collections hidden from main history view",
+        "Add 'Show Archived' toggle in history view to reveal archived collections",
+        "Archived collections have 'Unarchive' button to restore",
+        "Archiving does NOT delete data (assets, stories, S3 files remain)",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 11,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-065",
+        "US-071"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-074",
+      "title": "Implement bulk download as ZIP",
+      "description": "As a user, I want to download all generated stories in a collection as a ZIP file so that I can easily share or upload to social media.",
+      "acceptanceCriteria": [
+        "Add 'Download All' button in collection header (next to collection name)",
+        "Button only enabled if at least 1 story is completed",
+        "Create API endpoint GET /api/collections/:id/download",
+        "Server generates ZIP file containing all completed story PNGs (1080x1920)",
+        "ZIP filename format: '[collection-name]-YYYY-MM-DD-HHmm.zip'",
+        "Each file in ZIP named: 'story-[asset-id].png'",
+        "Show progress spinner while ZIP is being generated",
+        "Trigger browser download when ZIP is ready",
+        "Clean up temporary ZIP file after download",
+        "npm run typecheck passes",
+        "npm run lint passes"
+      ],
+      "priority": 12,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [
+        "US-067"
+      ],
+      "completionNotes": "Completed by agent"
+    }
+  ],
+  "metadata": {
+    "createdAt": "2026-02-10T07:30:00.000Z",
+    "updatedAt": "2026-02-10T10:06:47.013Z"
+  }
+}

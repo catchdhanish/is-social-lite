@@ -14,11 +14,10 @@ Before deploying, ensure you have:
    - Access to your organization's Launchpad instance
    - Permissions to create and deploy applications
 
-3. **API Keys and Credentials**
-   - **Anthropic API Key**: Get from [Anthropic Console](https://console.anthropic.com/)
-   - **Google API Key**: Get from [Google AI Studio](https://aistudio.google.com/apikey)
-   - **AWS Credentials**: AWS Access Key ID, Secret Access Key, S3 Bucket name
-   - AWS credentials must have S3 read/write permissions
+3. **API Keys**
+   - **OpenRouter API Key**: Get from [OpenRouter Keys](https://openrouter.ai/keys)
+   - OpenRouter provides unified access to Claude Vision and other AI models
+   - **Note**: BUCKET_URL is automatically provided by Launchpad (shared S3 bucket)
 
 4. **Domain (Optional)**
    - If using Cloudflare Zero Trust, have your domain ready
@@ -28,18 +27,25 @@ Before deploying, ensure you have:
 
 The following environment variables must be configured in Launchpad:
 
-| Variable | Required | Description | Example |
-|----------|----------|-------------|---------|
-| `NODE_ENV` | Yes | Runtime environment | `production` |
-| `PORT` | Yes | Server port (must be 3000) | `3000` |
-| `ANTHROPIC_API_KEY` | Yes | Claude Vision API key for asset analysis | `sk-ant-api03-...` |
-| `GOOGLE_API_KEY` | Yes | Gemini API key for background generation | `AIzaSy...` |
-| `AWS_REGION` | Yes | AWS region for S3 bucket | `us-east-1` |
-| `AWS_ACCESS_KEY_ID` | Yes | AWS access key with S3 permissions | `AKIAIOSFODNN7EXAMPLE` |
-| `AWS_SECRET_ACCESS_KEY` | Yes | AWS secret access key | `wJalrXUtnFEMI/K7MDENG/...` |
-| `S3_BUCKET` | Yes | S3 bucket name for asset storage | `lottiefiles-ig-stories` |
-| `CDN_DOMAIN` | No | CDN domain for serving S3 assets | `https://cdn.example.com` |
-| `PUBLIC_URL` | No | Public URL where app is hosted | `https://ig-stories.example.com` |
+### Required Variables
+
+| Variable | Description | Example | Notes |
+|----------|-------------|---------|-------|
+| `NODE_ENV` | Runtime environment | `production` | Must be set to `production` for deployments |
+| `PORT` | Server port | `3000` | Must be `3000` (Launchpad default) |
+| `OPENROUTER_API_KEY` | OpenRouter API key for AI features | `sk-or-v1-...` | Get from [openrouter.ai/keys](https://openrouter.ai/keys) |
+| `BUCKET_URL` | S3 bucket URL for asset storage | `https://s3.amazonaws.com/bucket-name` | **Automatically provided by Launchpad** (shared S3 bucket) |
+
+### Optional Variables
+
+| Variable | Description | Example | Notes |
+|----------|-------------|---------|-------|
+| `PUBLIC_URL` | Public URL where app is hosted | `https://ig-stories.example.com` | Automatically set by Launchpad when deployed |
+
+**Important Notes:**
+- **BUCKET_URL is automatically provided** by Launchpad when you deploy. You do **NOT** need to configure this manually.
+- **OPENROUTER_API_KEY is the only API key** you need to set manually in Launchpad configuration.
+- OpenRouter provides unified access to Claude Vision and other AI models through a single API.
 
 ## Deployment Steps
 
@@ -92,15 +98,10 @@ launchpad build
 # Configure environment variables
 launchpad config:set NODE_ENV=production
 launchpad config:set PORT=3000
-launchpad config:set ANTHROPIC_API_KEY=your_anthropic_key
-launchpad config:set GOOGLE_API_KEY=your_google_key
-launchpad config:set AWS_REGION=us-east-1
-launchpad config:set AWS_ACCESS_KEY_ID=your_aws_key
-launchpad config:set AWS_SECRET_ACCESS_KEY=your_aws_secret
-launchpad config:set S3_BUCKET=your-bucket-name
+launchpad config:set OPENROUTER_API_KEY=your_openrouter_api_key
 
-# Optional: Configure CDN and public URL
-launchpad config:set CDN_DOMAIN=https://cdn.example.com
+# Note: BUCKET_URL is automatically provided by Launchpad
+# Optional: Configure public URL (usually auto-set by Launchpad)
 launchpad config:set PUBLIC_URL=https://ig-stories.example.com
 
 # Deploy application
@@ -127,8 +128,11 @@ launchpad deploy
 
 4. **Set Environment Variables**
    - Navigate to "Environment Variables" or "Configuration" tab
-   - Add all required variables from the table above
-   - Mark sensitive variables (API keys, AWS secrets) as "Secret"
+   - Add required variables:
+     - `NODE_ENV=production`
+     - `PORT=3000`
+     - `OPENROUTER_API_KEY=your_key` (mark as "Secret")
+   - **Note**: `BUCKET_URL` is automatically provided by Launchpad
 
 5. **Configure Resources**
    - **Memory**: 512MB minimum, 1GB recommended
@@ -344,39 +348,23 @@ kubectl logs <pod-name>
 
 #### 4. Cannot Upload Assets - S3 Permissions Error
 
-**Symptom**: Frontend shows "Upload failed" with 503 error
+**Symptom**: Frontend shows "Upload failed" with 500 error
 
 **Solution**:
-- Verify AWS credentials are correct
-- Ensure IAM user has S3 permissions:
-  ```json
-  {
-    "Version": "2012-10-17",
-    "Statement": [
-      {
-        "Effect": "Allow",
-        "Action": [
-          "s3:PutObject",
-          "s3:GetObject",
-          "s3:DeleteObject"
-        ],
-        "Resource": "arn:aws:s3:::your-bucket-name/*"
-      }
-    ]
-  }
-  ```
-- Verify S3 bucket CORS configuration allows uploads
-- Check application logs for specific AWS error messages
+- Verify `BUCKET_URL` environment variable is set correctly
+- **Note**: BUCKET_URL is automatically provided by Launchpad (shared S3 bucket)
+- Check application logs for specific S3 error messages
+- Contact Launchpad administrator if shared S3 bucket is not accessible
 
 #### 5. AI Analysis Fails - API Key Invalid
 
 **Symptom**: "AI analyzing asset..." hangs or fails with 502 error
 
 **Solution**:
-- Verify `ANTHROPIC_API_KEY` is correct and active
-- Check Anthropic API key has sufficient credits/quota
-- Verify `GOOGLE_API_KEY` is correct for Gemini API
-- Check API quotas: Claude (50 req/min), Gemini (60 req/min free tier)
+- Verify `OPENROUTER_API_KEY` is correct and active
+- Check OpenRouter API key has sufficient credits/quota
+- Get your API key from [openrouter.ai/keys](https://openrouter.ai/keys)
+- Check OpenRouter dashboard for API usage and rate limits
 
 #### 6. Database Locked Errors
 
@@ -401,18 +389,10 @@ kubectl exec -it pod/<pod-name> -- ls -la /app/data/
 **Symptom**: Browser console shows CORS errors when uploading to S3
 
 **Solution**:
-- Configure S3 bucket CORS policy:
-  ```json
-  [
-    {
-      "AllowedHeaders": ["*"],
-      "AllowedMethods": ["GET", "PUT", "POST"],
-      "AllowedOrigins": ["https://ig-stories.yourdomain.com"],
-      "ExposeHeaders": ["ETag"],
-      "MaxAgeSeconds": 3000
-    }
-  ]
-  ```
+- **Note**: The Launchpad shared S3 bucket should have CORS pre-configured
+- If CORS errors persist, contact your Launchpad administrator
+- Verify the `BUCKET_URL` is accessible from your browser
+- Check application logs for S3-related error messages
 
 #### 8. High Memory Usage
 
@@ -430,17 +410,10 @@ kubectl exec -it pod/<pod-name> -- ls -la /app/data/
 
 **Solution**:
 - Check browser console for CORS errors
-- Verify S3 URLs are accessible (not private)
-- Check CDN_DOMAIN configuration if using CDN
-- Verify S3 bucket policy allows public reads for generated content:
-  ```json
-  {
-    "Effect": "Allow",
-    "Principal": "*",
-    "Action": "s3:GetObject",
-    "Resource": "arn:aws:s3:::your-bucket-name/uploads/*"
-  }
-  ```
+- Verify S3 URLs are accessible from the browser
+- Verify `BUCKET_URL` is correctly configured
+- **Note**: Launchpad shared S3 bucket should have proper access policies pre-configured
+- Contact Launchpad administrator if images are not accessible
 
 ## Scaling
 
@@ -482,14 +455,7 @@ kubectl cp <pod-name>:/app/data/app.db ./backup.db
 
 ### S3 Asset Backup
 
-S3 assets are automatically versioned if S3 versioning is enabled:
-
-```bash
-# Enable S3 versioning
-aws s3api put-bucket-versioning \
-  --bucket your-bucket-name \
-  --versioning-configuration Status=Enabled
-```
+**Note**: The Launchpad shared S3 bucket may have versioning pre-configured. Contact your Launchpad administrator for backup and recovery policies for the shared S3 bucket.
 
 ## Rollback
 

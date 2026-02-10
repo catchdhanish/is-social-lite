@@ -1,0 +1,8 @@
+<svg width="240" height="80" viewBox="0 0 240 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Icon with white fill -->
+  <rect x="10" y="10" width="60" height="60" rx="12" fill="white"/>
+  <path d="M25 40L35 50L55 30" stroke="#00C1A2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Wordmark in white -->
+  <text x="85" y="50" font-family="system-ui, -apple-system, sans-serif" font-size="32" font-weight="700" fill="white">LottieFiles</text>
+</svg>
